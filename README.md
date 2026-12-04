@@ -1,1 +1,1 @@
-# b2b-demo-
+# B2B China supply chain sourcing platform
