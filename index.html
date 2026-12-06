@@ -476,15 +476,15 @@ function chips(key,values,draft){
 function contact(draft){
   return input("person",draft)+input("email",draft,'type="email" autocomplete="email" required')+input("phone",draft,'type="text"')+input("website",draft,"");
 }
-const publicIntakeEndpoint = "";
-const isLocalIntake = location.hostname === "127.0.0.1" && location.port === "8873";
-const intakeEndpoint = isLocalIntake ? location.origin : publicIntakeEndpoint;
+const cloudFormIds = {buyer:"",supplier:""};
+const cloudEndpoint = kind => cloudFormIds[kind] ? "https://formspree.io/f/"+encodeURIComponent(cloudFormIds[kind]) : "";
 const isChinese = () => language === "zh" || language === "zh-Hans";
 const demoOnly = () => isChinese() ? "只暫存喺呢個分頁，未有送出。" : "Saved in this tab only. Nothing was sent.";
 const intakeFailed = () => isChinese() ? "未能確認收件，你填嘅資料仍然保留。" : "Receipt could not be confirmed. Your form data is still here.";
 
 async function submitIntake(form, kind, company, fields){
-  if(!intakeEndpoint)return true;
+  const endpoint=cloudEndpoint(kind);
+  if(!endpoint)return true;
   const button=form.querySelector('[type="submit"]');
   if(button.disabled)return false;
   button.disabled=true;
@@ -494,7 +494,12 @@ async function submitIntake(form, kind, company, fields){
     if(key!=="company")data.append(key,Array.isArray(value)?JSON.stringify(value):String(value??""));
   }
   try{
-    const response=await fetch(intakeEndpoint+"/"+kind,{method:"POST",body:data,signal:AbortSignal.timeout(20000)});
+    const response=await fetch(endpoint,{
+      method:"POST",
+      headers:{Accept:"application/json"},
+      body:data,
+      signal:AbortSignal.timeout(20000)
+    });
     if(!response.ok)throw new Error("Intake failed");
     return true;
   }catch{
@@ -509,11 +514,11 @@ async function submitIntake(form, kind, company, fields){
   }
 }
 function confirmation(kind,item){
-  const heading=intakeEndpoint?tr(kind==="buyer"?"buyerDone":"supplierDone"):esc(demoOnly());
+  const heading=cloudEndpoint(kind)?tr(kind==="buyer"?"buyerDone":"supplierDone"):esc(demoOnly());
   const title=kind==="buyer"?item.name:item.englishName;
   return card('<span class="badge">✓ '+tr(kind==="buyer"?"saved":"review")+'</span><h1>'+heading+'</h1><p dir="auto">'+esc(title)+'</p><div class="buttons">'+button("another","another")+link("home","home",false)+'</div>',"form-card center");
 }
-const confidentiality = () => intakeEndpoint ? "" : '<div class="wide callout"><strong>'+tr("privacyTitle")+'</strong><div>'+tr("privacyInfo")+'</div></div>';
+const confidentiality = kind => cloudEndpoint(kind) ? "" : '<div class="wide callout"><strong>'+tr("privacyTitle")+'</strong><div>'+tr("privacyInfo")+'</div></div>';
 const documentFollowup = () => '<p class="wide muted">'+(isChinese()?"如需要文件，我哋會再聯絡你。":"We’ll contact you if we need any documents.")+'</p>';
 function buyer(){
   if(buyerConfirmation)return '<div class="page">'+confirmation("buyer",buyerConfirmation)+'</div>';
@@ -521,10 +526,10 @@ function buyer(){
   const fields=[
     ()=>select("industry",industries,d)+select("type",["OEM","ODM","wholesale","raw"],d)+input("name",d)+textarea("spec",d)+documentFollowup(),
     ()=>input("qty",d,'type="number" min="0.001" step="any" required')+select("unit",["pieces","sets","cartons","kg"],d)+input("targetPrice",d,'type="number" min="0" step="any"')+input("targetDate",d,'type="date"')+input("amount",d,'type="number" min="0" step="0.01" required')+select("currency",currencies,d)+select("terms",terms,d)+input("dest",d)+chips("requiredCert",certifications,d),
-    ()=>input("company",d)+buyerCountryField(d)+contact(d)+confidentiality()
+    ()=>input("company",d)+buyerCountryField(d)+contact(d)+confidentiality("buyer")
   ];
   const progress=buyerSteps.map((key,i)=>'<li '+(i===step?'aria-current="step"':i<step?'class="done"':'')+'>'+(i<step?"✓":number(i+1))+' · '+tr(key)+'</li>').join("");
-  return '<div class="page"><h1>'+tr("buyer")+'</h1><p class="quote-note">'+tr("slaNote")+'</p><p>'+tr("priceInfo")+'</p><p class="muted">'+(intakeEndpoint?"":tr("demo"))+'</p><ol class="grid stepper" style="--cols:3">'+progress+'</ol>'+
+  return '<div class="page"><h1>'+tr("buyer")+'</h1><p class="quote-note">'+tr("slaNote")+'</p><p>'+tr("priceInfo")+'</p><p class="muted">'+(cloudEndpoint("buyer")?"":tr("demo"))+'</p><ol class="grid stepper" style="--cols:3">'+progress+'</ol>'+
     '<form id="buyer-form" class="card form-card"><fieldset class="form-section"><legend>'+tr(buyerSteps[step])+'</legend>'+grid(fields[step]())+'</fieldset>'+
     '<div class="buttons">'+(step?button("previous","back",false):"")+'<button class="btn primary" type="submit">'+tr(step===2?"submitBuyer":"next")+'</button></div></form></div>';
 }
@@ -532,10 +537,10 @@ function supplier(){
   if(supplierConfirmation)return '<div class="page">'+confirmation("supplier",supplierConfirmation)+'</div>';
   const d=supplierDraft, numberAttrs='type="number" min="1" step="1" required';
   const group=(key,html)=>'<fieldset class="form-section"><legend>'+tr(key)+'</legend>'+grid(html)+'</fieldset>';
-  return '<div class="page"><h1>'+tr("supplier")+'</h1><p class="muted">'+(intakeEndpoint?"":tr("demo"))+'</p><form class="card form-card" id="supplier-form">'+
+  return '<div class="page"><h1>'+tr("supplier")+'</h1><p class="muted">'+(cloudEndpoint("supplier")?"":tr("demo"))+'</p><form class="card form-card" id="supplier-form">'+
     group("companyScale",input("englishName",d)+input("chineseName",d)+input("city",d)+field("province",'<select name="province">'+options(provinceOptions,d.province,"choose")+'</select>')+input("year",d,'type="number" min="1800" max="'+new Date().getFullYear()+'" required')+input("employees",d,numberAttrs)+input("area",d,numberAttrs)+input("revenue",d,'type="number" min="0" step="0.01" required'))+
     group("products",select("industry",industries,d)+textarea("mainProducts",d)+chips("cert",["ISO 9001","BSCI","SGS Audited","CE","FCC","RoHS","FDA","UL","HACCP"],d)+documentFollowup())+
-    group("contactPrivacy",contact(d)+confidentiality())+'<button class="btn primary" type="submit">'+tr("submitSupplier")+'</button></form></div>';
+    group("contactPrivacy",contact(d)+confidentiality("supplier"))+'<button class="btn primary" type="submit">'+tr("submitSupplier")+'</button></form></div>';
 }
 add(`
 navigation|Main navigation|主要導覽|Navegación principal|Navigation principale|Hauptnavigation|التنقل الرئيسي|Navegação principal|เมนูหลัก|メインナビゲーション|주 메뉴|主导航|Điều hướng chính
@@ -717,7 +722,7 @@ function admin(){
     grid(searchFilter("buyerSearch")+filterSelect("status","status",statuses)+filterSelect("industry","industry",industries)+field("country",'<select data-filter="country"><option value="">'+tr("all")+'</option>'+countries.map(code=>'<option value="'+esc(code)+'" '+(filters.country===code?"selected":"")+'>'+esc(countryLabel(code))+'</option>').join("")+'</select>')+filterSelect("terms","terms",terms)+filterSelect("sort","sort",["recent","high","low"],null),3,"filters"):
     grid(searchFilter("search")+filterSelect("supplierIndustry","industry",industries)+filterSelect("province","province",provinceOptions)+filterSelect("tier","tier",tiers),4,"filters");
   const tab = (key,label,count) => '<button type="button" class="btn" data-tab="'+key+'" aria-pressed="'+(adminTab===key)+'">'+tr(label)+' · '+number(count)+'</button>';
-  return '<div class="page dashboard" id="admin-dashboard"><div class="dash-head"><h1>'+tr("admin")+'</h1>'+button("lock-hub","lock",false)+'</div><p class="muted">'+(intakeEndpoint?"":tr("demo"))+'</p>'+
+  return '<div class="page dashboard" id="admin-dashboard"><div class="dash-head"><h1>'+tr("admin")+'</h1>'+button("lock-hub","lock",false)+'</div><p class="muted">'+tr("demo")+'</p>'+
     '<div class="tabs">'+tab("buyers","enquiries",buyers.length)+tab("suppliers","certSup",suppliers.length)+'</div>'+
     '<div class="card admin-filters">'+filtersHtml+button("clear-filters","clearFilters",false)+'</div><div id="admin-results">'+renderAdminResults()+'</div>'+
     '<dialog class="record-dialog" id="record-dialog" aria-labelledby="record-title"></dialog></div>';
@@ -770,7 +775,7 @@ function wireBuyer(){
     buyerDraft={currency:"USD"};
     step=0;
     advance();
-    if(intakeEndpoint)notify("buyerDone");
+    if(cloudEndpoint("buyer"))notify("buyerDone");
   };
 }
 function wireSupplier(){
@@ -787,7 +792,7 @@ function wireSupplier(){
     suppliers.push(supplierConfirmation);
     supplierDraft={};
     advance();
-    if(intakeEndpoint)notify("supplierDone");
+    if(cloudEndpoint("supplier"))notify("supplierDone");
   };
 }
 function wireAdmin(){
