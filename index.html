@@ -476,7 +476,7 @@ function chips(key,values,draft){
 function contact(draft){
   return input("person",draft)+input("email",draft,'type="email" autocomplete="email" required')+input("phone",draft,'type="text"')+input("website",draft,"");
 }
-const cloudFormIds = {buyer:"xrpkgyow",supplier:""};
+const cloudFormIds = {buyer:"xrpkgyow",supplier:"xrpkgyow"};
 const cloudEndpoint = kind => cloudFormIds[kind] ? "https://formspree.io/f/"+encodeURIComponent(cloudFormIds[kind]) : "";
 const isChinese = () => language === "zh" || language === "zh-Hans";
 const demoOnly = () => isChinese() ? "只暫存喺呢個分頁，未有送出。" : "Saved in this tab only. Nothing was sent.";
@@ -490,6 +490,7 @@ async function submitIntake(form, kind, company, fields){
   button.disabled=true;
   const data=new URLSearchParams();
   data.set("company",company);
+  data.set("inquiry_type",kind==="buyer"?"Buyer quotation":"Supplier network application");
   for(const [key,value] of Object.entries(fields)){
     if(key!=="company")data.append(key,Array.isArray(value)?JSON.stringify(value):String(value??""));
   }
