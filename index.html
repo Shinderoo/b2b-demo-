@@ -483,12 +483,9 @@ const isChinese = () => language === "zh" || language === "zh-Hans";
 const demoOnly = () => isChinese() ? "只暫存喺呢個分頁，未有送出。" : "Saved in this tab only. Nothing was sent.";
 const intakeFailed = () => isChinese() ? "未能確認收件，你填嘅資料仍然保留。" : "Receipt could not be confirmed. Your form data is still here.";
 
-async function submitIntake(form, kind, company, fields){
+function submitIntake(form, kind, company, fields){
   const endpoint=cloudEndpoint(kind);
   if(!endpoint)return true;
-  const button=form.querySelector('[type="submit"]');
-  if(button.disabled)return false;
-  button.disabled=true;
   const data=new URLSearchParams();
   data.set("company",company);
   data.set("inquiry_type",kind==="buyer"?"Buyer quotation":"Supplier network application");
@@ -496,25 +493,21 @@ async function submitIntake(form, kind, company, fields){
   for(const [key,value] of Object.entries(fields)){
     if(key!=="company")data.append(key,Array.isArray(value)?JSON.stringify(value):String(value??""));
   }
-  try{
-    const response=await fetch(endpoint,{
-      method:"POST",
-      headers:{Accept:"application/json"},
-      body:data,
-      signal:AbortSignal.timeout(20000)
-    });
-    if(!response.ok)throw new Error("Intake failed");
-    return true;
-  }catch{
-    const notice=form.querySelector(".intake-error")||document.createElement("p");
-    notice.className="intake-error";
-    notice.setAttribute("role","alert");
-    notice.textContent=intakeFailed();
-    button.before(notice);
-    return false;
-  }finally{
-    button.disabled=false;
+  const post=document.createElement("form");
+  post.method="POST";
+  post.action=endpoint;
+  post.acceptCharset="UTF-8";
+  post.hidden=true;
+  for(const [name,value] of data){
+    const input=document.createElement("input");
+    input.type="hidden";
+    input.name=name;
+    input.value=value;
+    post.appendChild(input);
   }
+  document.body.appendChild(post);
+  post.submit();
+  return false;
 }
 function confirmation(kind,item){
   const heading=cloudEndpoint(kind)?tr(kind==="buyer"?"buyerDone":"supplierDone"):esc(demoOnly());
